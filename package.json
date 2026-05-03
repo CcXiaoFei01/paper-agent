@@ -1,0 +1,41 @@
+{
+  "name": "paper-agent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "ingest:daily": "tsx scripts/ingest-daily.ts",
+    "demo:daily": "tsx scripts/demo-daily.ts",
+    "prepare:brief-inputs": "tsx scripts/prepare-brief-inputs.ts",
+    "generate:briefs": "tsx scripts/generate-briefs.ts",
+    "hydrate:paper-pool": "tsx scripts/hydrate-paper-pool.ts"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.44.2",
+    "fast-xml-parser": "^5.2.5",
+    "next": "^15.4.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.16.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^4.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.10",
+    "@types/pg": "^8.15.4",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "drizzle-kit": "^0.31.4",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.4.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  }
+}

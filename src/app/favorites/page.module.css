@@ -1,0 +1,377 @@
+.page {
+  min-height: 100vh;
+  padding: 32px 20px 72px;
+}
+
+.shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  gap: 22px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.headerCopy {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.title,
+.sectionTitle,
+.summaryValue,
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-serif);
+  letter-spacing: -0.02em;
+}
+
+.title {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1.02;
+}
+
+.sectionTitle {
+  font-size: clamp(1.4rem, 2vw, 1.9rem);
+  line-height: 1.08;
+}
+
+.subtitle,
+.summaryMeta,
+.cardAuthors,
+.metaRow,
+.listHint {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+
+.topbarActions,
+.emptyActions,
+.cardActions,
+.tagList,
+.metaRow,
+.chipRow,
+.listMeta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.navButton,
+.navButtonSecondary,
+.primaryAction,
+.secondaryAction,
+.secondaryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 16px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.navButton,
+.primaryAction {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 12px 24px rgba(53, 92, 127, 0.18);
+}
+
+.navButtonSecondary,
+.secondaryAction {
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--text-soft);
+}
+
+.secondaryLink {
+  border: 1px solid rgba(53, 92, 127, 0.14);
+  background: rgba(53, 92, 127, 0.08);
+  color: var(--accent);
+}
+
+.navButton:hover,
+.navButtonSecondary:hover,
+.primaryAction:hover,
+.secondaryAction:hover,
+.secondaryLink:hover {
+  transform: translateY(-1px);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.summaryCard,
+.listSection,
+.emptyState,
+.card,
+.flashMessage,
+.resultBar,
+.filteredEmpty {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.flashMessage {
+  padding: 14px 16px;
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+
+.summaryCard {
+  padding: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.summaryLabel,
+.statusChip {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.summaryLabel {
+  color: var(--text-soft);
+}
+
+.summaryValue {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.listSection,
+.emptyState {
+  padding: 22px;
+}
+
+.listSection {
+  display: grid;
+  gap: 18px;
+}
+
+.listHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.listTitleBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.listMeta {
+  justify-content: flex-end;
+}
+
+.metaPill,
+.filterChip,
+.filterChipActive,
+.statusChip,
+.tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.metaPill {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.84);
+  color: var(--text-soft);
+}
+
+.controlsGrid {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(248, 246, 241, 0.92) 0%, rgba(255, 255, 255, 0.92) 100%);
+  border: 1px solid rgba(36, 50, 66, 0.08);
+}
+
+.controlGroup {
+  display: grid;
+  gap: 10px;
+}
+
+.controlLabel {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.filterChip,
+.filterChipActive {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+}
+
+.filterChip {
+  background: white;
+  color: var(--text-soft);
+}
+
+.filterChipActive {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  box-shadow: 0 10px 20px rgba(53, 92, 127, 0.14);
+}
+
+.resultBar {
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.list {
+  display: grid;
+  gap: 14px;
+}
+
+.card {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+
+.cardMain,
+.cardTitleBlock {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  font-size: 1.15rem;
+  line-height: 1.4;
+}
+
+.statusChip {
+  border-radius: 999px;
+  padding: 8px 10px;
+  background: rgba(53, 92, 127, 0.1);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.tag {
+  border-radius: 999px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.metaRow {
+  font-size: 13px;
+}
+
+.cardActions {
+  justify-content: flex-end;
+}
+
+.inlineForm {
+  display: contents;
+}
+
+.secondaryAction {
+  cursor: pointer;
+}
+
+.filteredEmpty {
+  padding: 20px;
+  color: var(--text-soft);
+  line-height: 1.7;
+  background: linear-gradient(180deg, rgba(247, 244, 238, 0.92) 0%, rgba(255, 255, 255, 0.92) 100%);
+}
+
+.emptyState {
+  display: grid;
+  gap: 16px;
+  background:
+    radial-gradient(circle at top right, rgba(210, 197, 171, 0.26), transparent 28%),
+    linear-gradient(180deg, rgba(248, 246, 241, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+}
+
+.emptyCopy {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+
+@media (max-width: 940px) {
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    grid-template-columns: 1fr;
+  }
+
+  .cardActions {
+    justify-content: flex-start;
+  }
+
+  .resultBar {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding-inline: 14px;
+  }
+
+  .listSection,
+  .emptyState {
+    padding: 18px;
+  }
+}

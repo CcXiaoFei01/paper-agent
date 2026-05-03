@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "paper_sources_paper_id_source_type_unique_idx" ON "paper_sources" USING btree ("paper_id","source_type");

@@ -1,0 +1,58 @@
+name: Paper Pool Refresh
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_results:
+        description: "How many papers to ingest"
+        required: false
+        default: "20"
+      prepare_limit:
+        description: "How many papers to prepare for briefs"
+        required: false
+        default: "20"
+      batch_size:
+        description: "How many brief jobs to process per round"
+        required: false
+        default: "5"
+      max_rounds:
+        description: "How many generation rounds to run"
+        required: false
+        default: "8"
+  # schedule:
+  #   - cron: "0 2 * * *"
+
+jobs:
+  trigger-refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_BASE_URL or CRON_SECRET is missing. Skipping refresh."
+            exit 0
+          fi
+
+      - name: Trigger paper pool refresh
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MAX_RESULTS: ${{ github.event.inputs.max_results }}
+          PREPARE_LIMIT: ${{ github.event.inputs.prepare_limit }}
+          BATCH_SIZE: ${{ github.event.inputs.batch_size }}
+          MAX_ROUNDS: ${{ github.event.inputs.max_rounds }}
+        run: |
+          MAX_RESULTS="${MAX_RESULTS:-20}"
+          PREPARE_LIMIT="${PREPARE_LIMIT:-20}"
+          BATCH_SIZE="${BATCH_SIZE:-5}"
+          MAX_ROUNDS="${MAX_ROUNDS:-8}"
+
+          URL="$APP_BASE_URL/api/cron/paper-pool?maxResults=$MAX_RESULTS&prepareLimit=$PREPARE_LIMIT&batchSize=$BATCH_SIZE&maxRounds=$MAX_ROUNDS"
+
+          echo "Calling $URL"
+          curl --fail-with-body \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$URL"

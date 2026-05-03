@@ -1,0 +1,728 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { getAnonymousTokenFromRequestContext } from "@/server/papers/anonymous-user";
+import {
+  getPaperExperienceStateSafe,
+  recordPaperDetailViewSafe
+} from "@/server/papers/engagement";
+import { formatPublishedDate } from "@/server/papers/presentation";
+import { getPaperDetailSafe } from "@/server/papers/query-service";
+import { buildPaperQuiz } from "@/server/papers/quiz";
+
+export const dynamic = "force-dynamic";
+
+type PaperDetailPageProps = {
+  params: Promise<{
+    paperId: string;
+  }>;
+  searchParams?: Promise<{
+    prep?: string;
+    brief?: string;
+    reason?: string;
+    favorite?: string;
+    quiz?: string;
+    score?: string;
+    total?: string;
+  }>;
+};
+
+function formatBriefStatus(status: string) {
+  switch (status) {
+    case "completed":
+      return "速览已生�?;
+    case "degraded":
+      return "速览已生成（降级�?;
+    case "processing":
+      return "正在生成速览";
+    case "failed":
+      return "速览生成失败";
+    default:
+      return "尚未生成速览";
+  }
+}
+
+function formatDegradedReason(reason: string | null) {
+  if (!reason) {
+    return null;
+  }
+
+  const normalized = reason.trim();
+
+  if (normalized.includes("full_brief must cover at least 2 distinct evidence fields")) {
+    return "证据覆盖还不够完整，所以当前展示的是降级版速览�?;
+  }
+
+  if (normalized.includes("full_brief requires pdf_text evidence for key_results")) {
+    return "关键结果缺少足够正文证据，所以当前展示的是降级版速览�?;
+  }
+
+  if (normalized.includes("full_brief must include at least 1 pdf_text evidence snippet")) {
+    return "没有提取到稳定的正文证据片段，所以当前展示的是降级版速览�?;
+  }
+
+  return normalized;
+}
+
+function formatDatasetTaskValue(input: { items?: string[]; status?: string } | null | undefined) {
+  if (!input) {
+    return "暂无补充信息�?;
+  }
+
+  if (input.items && input.items.length > 0) {
+    return input.items.join("�?);
+  }
+
+  switch (input.status) {
+    case "not_applicable":
+      return "这篇论文并不是以数据集或 benchmark 为主�?;
+    case "extraction_failed":
+      return "暂时没能稳定提取到数据集与任务信息�?;
+    default:
+      return "暂无数据集与任务信息�?;
+  }
+}
+
+function formatWarningFlag(flag: string) {
+  switch (flag) {
+    case "insufficient_evidence":
+      return "证据不足";
+    case "abstract_only":
+      return "主要依赖摘要";
+    case "missing_key_results":
+      return "关键结果缺失";
+    case "no_experiment_section":
+      return "未识别实验部�?;
+    case "no_method_section":
+      return "未识别方法部�?;
+    case "low_text_quality":
+      return "正文质量较低";
+    case "pdf_extraction_failed":
+      return "PDF 提取失败";
+    default:
+      return flag;
+  }
+}
+
+function Surface(props: { title?: string; children: ReactNode }) {
+  return (
+    <section
+      style={{
+        background: "white",
+        border: "1px solid var(--border)",
+        borderRadius: 28,
+        padding: 28,
+        display: "grid",
+        gap: 16
+      }}
+    >
+      {props.title ? (
+        <h2
+          style={{
+            margin: 0,
+            fontSize: 24
+          }}
+        >
+          {props.title}
+        </h2>
+      ) : null}
+      {props.children}
+    </section>
+  );
+}
+
+function MetaItem(props: { label: string; value: string }) {
+  return (
+    <div
+      style={{
+        borderRadius: 18,
+        padding: 16,
+        background: "var(--panel)",
+        border: "1px solid var(--border)"
+      }}
+    >
+      <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 6 }}>{props.label}</div>
+      <strong>{props.value}</strong>
+    </div>
+  );
+}
+
+function ArticleSection(props: {
+  title: string;
+  children: ReactNode;
+  muted?: boolean;
+}) {
+  return (
+    <section
+      style={{
+        display: "grid",
+        gap: 8,
+        paddingBottom: 16,
+        borderBottom: "1px solid var(--border)"
+      }}
+    >
+      <h3
+        style={{
+          margin: 0,
+          fontSize: 20
+        }}
+      >
+        {props.title}
+      </h3>
+      <div
+        style={{
+          color: props.muted ? "var(--muted)" : "var(--text)",
+          lineHeight: 1.75,
+          fontSize: 16
+        }}
+      >
+        {props.children}
+      </div>
+    </section>
+  );
+}
+
+function BulletList(props: { items: string[]; emptyText: string }) {
+  if (props.items.length === 0) {
+    return <p style={{ margin: 0 }}>{props.emptyText}</p>;
+  }
+
+  return (
+    <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
+      {props.items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+function SecondaryBlock(props: { title: string; children: ReactNode }) {
+  return (
+    <div
+      style={{
+        borderRadius: 18,
+        padding: 16,
+        background: "var(--panel)",
+        border: "1px solid var(--border)",
+        display: "grid",
+        gap: 8
+      }}
+    >
+      <strong style={{ fontSize: 16 }}>{props.title}</strong>
+      <div style={{ color: "var(--muted)", lineHeight: 1.75 }}>{props.children}</div>
+    </div>
+  );
+}
+
+export default async function PaperDetailPage({
+  params
+}: PaperDetailPageProps) {
+  const { paperId } = await params;
+  const anonToken = await getAnonymousTokenFromRequestContext();
+  const paper = await getPaperDetailSafe(paperId);
+
+  if (!paper) {
+    notFound();
+  }
+
+  await recordPaperDetailViewSafe(anonToken, paperId);
+
+  const paperExperience = await getPaperExperienceStateSafe(anonToken, paperId);
+  const latestBrief = paper.latestBrief;
+  const degradedReason = latestBrief ? formatDegradedReason(latestBrief.whyDegraded) : null;
+  const paperQuiz = buildPaperQuiz(paper);
+  const directionTags = paper.directionTags ?? [];
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: "40px 20px 72px"
+      }}
+    >
+      <section
+        style={{
+          maxWidth: 1120,
+          margin: "0 auto",
+          display: "grid",
+          gap: 20
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 16,
+            flexWrap: "wrap",
+            alignItems: "center"
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              gap: 12,
+              flexWrap: "wrap",
+              alignItems: "center"
+            }}
+          >
+            <Link href="/" style={{ color: "var(--accent)", fontSize: 14 }}>
+              返回首页
+            </Link>
+            <Link href="/favorites" style={{ color: "var(--muted)", fontSize: 14 }}>
+              打开收藏
+            </Link>
+          </div>
+
+          {paper.sourceUrl ? (
+            <a
+              href={paper.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                padding: "10px 14px",
+                borderRadius: 999,
+                background: "var(--accent)",
+                color: "white",
+                fontSize: 14
+              }}
+            >
+              打开论文来源
+            </a>
+          ) : null}
+        </div>
+
+        <Surface>
+          <div style={{ display: "grid", gap: 10 }}>
+            <p
+              style={{
+                margin: 0,
+                color: "var(--accent)",
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                fontSize: 12
+              }}
+            >
+              Paper Detail
+            </p>
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "clamp(2rem, 5vw, 3.4rem)",
+                lineHeight: 1.08
+              }}
+            >
+              {paper.title}
+            </h1>
+            <p
+              style={{
+                margin: 0,
+                color: "var(--muted)",
+                lineHeight: 1.7
+              }}
+            >
+              {paper.authors.join(", ") || "作者信息暂�?}
+            </p>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {directionTags.map((tag) => (
+              <span
+                key={tag}
+                style={{
+                  fontSize: 12,
+                  color: "var(--accent)",
+                  background: "var(--accent-soft)",
+                  borderRadius: 999,
+                  padding: "6px 10px"
+                }}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: paper.pdfUrl ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))",
+              gap: 10
+            }}
+          >
+            <form action={`/api/papers/${paper.id}/prepare-and-generate`} method="post" style={{ margin: 0 }}>
+              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
+              <input type="hidden" name="forceRegenerate" value={latestBrief?.generationStatus === "failed" ? "1" : "0"} />
+              <button
+                type="submit"
+                style={{
+                  width: "100%",
+                  padding: "12px 16px",
+                  borderRadius: 16,
+                  border: "none",
+                  background: "var(--accent)",
+                  color: "white",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  lineHeight: 1.2,
+                  cursor: "pointer"
+                }}
+              >
+                {latestBrief?.generationStatus === "failed" ? "重新生成速览" : "生成结构化速览"}
+              </button>
+            </form>
+
+            {paper.pdfUrl ? (
+              <a
+                href={paper.pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: "inline-flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  width: "100%",
+                  padding: "12px 14px",
+                  borderRadius: 16,
+                  background: "var(--accent-soft)",
+                  color: "var(--accent)",
+                  border: "1px solid rgba(90, 109, 95, 0.12)",
+                  fontSize: 14
+                }}
+              >
+                打开 PDF
+              </a>
+            ) : null}
+
+            <form action={`/api/papers/${paper.id}/favorite`} method="post" style={{ margin: 0 }}>
+              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
+              <button
+                type="submit"
+                style={{
+                  width: "100%",
+                  padding: "12px 14px",
+                  borderRadius: 16,
+                  border: "1px solid var(--border)",
+                  background: paperExperience.isFavorited ? "rgba(150, 86, 107, 0.08)" : "white",
+                  color: paperExperience.isFavorited ? "var(--favorite)" : "var(--accent)",
+                  fontSize: 14,
+                  cursor: "pointer"
+                }}
+              >
+                {paperExperience.isFavorited ? "取消收藏" : "收藏"}
+              </button>
+            </form>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: 12
+            }}
+          >
+            <MetaItem label="发布日期" value={formatPublishedDate(paper.publishedAt)} />
+            <MetaItem label="分类" value={paper.primaryCategory ?? paper.source} />
+            <MetaItem label="热度�? value={paper.hotScore != null ? String(paper.hotScore) : "-"} />
+            <MetaItem label="速览状�? value={formatBriefStatus(paper.briefGenerationStatus)} />
+          </div>
+        </Surface>
+
+        <Surface title="摘要">
+          <p
+            style={{
+              margin: 0,
+              color: "var(--muted)",
+              fontSize: 15,
+              lineHeight: 1.78,
+              whiteSpace: "pre-wrap"
+            }}
+          >
+            {paper.abstract || "暂无摘要"}
+          </p>
+        </Surface>
+
+        <Surface title="结构化速览">
+          {latestBrief &&
+          (latestBrief.generationStatus === "completed" ||
+            latestBrief.generationStatus === "degraded") ? (
+            <div style={{ display: "grid", gap: 16 }}>
+              <ArticleSection title="一句话总结" muted={!latestBrief.oneSentenceTakeaway && !latestBrief.summary}>
+                <p style={{ margin: 0 }}>
+                  {latestBrief.oneSentenceTakeaway ?? latestBrief.summary ?? "暂无速览内容�?}
+                </p>
+              </ArticleSection>
+
+              <ArticleSection title="中文题目" muted={!latestBrief.titleTranslation}>
+                <p style={{ margin: 0 }}>{latestBrief.titleTranslation ?? "暂无中文题目�?}</p>
+              </ArticleSection>
+
+              <ArticleSection title="研究问题" muted={!latestBrief.researchProblem}>
+                <p style={{ margin: 0 }}>{latestBrief.researchProblem ?? "暂无研究问题提炼�?}</p>
+              </ArticleSection>
+
+              <ArticleSection title="方法概述" muted={!latestBrief.methodSummary}>
+                <p style={{ margin: 0 }}>{latestBrief.methodSummary ?? "暂无方法概述�?}</p>
+              </ArticleSection>
+
+              <ArticleSection title="核心创新�? muted={latestBrief.coreInnovations.length === 0}>
+                <BulletList items={latestBrief.coreInnovations} emptyText="暂无核心创新点提炼�? />
+              </ArticleSection>
+
+              <ArticleSection title="关键结果" muted={latestBrief.keyResults.length === 0}>
+                <BulletList items={latestBrief.keyResults} emptyText="暂无关键结果提炼�? />
+              </ArticleSection>
+
+              <ArticleSection
+                title="是否值得精读"
+                muted={!latestBrief.worthReading && !latestBrief.worthReadingReason}
+              >
+                <p style={{ margin: 0 }}>
+                  {latestBrief.worthReadingReason ??
+                    (latestBrief.worthReading
+                      ? `建议�?{latestBrief.worthReading === "yes" ? "值得继续精读" : "可暂缓精�?}`
+                      : "暂无精读建议�?)}
+                </p>
+              </ArticleSection>
+
+              {degradedReason ? (
+                <SecondaryBlock title="补充说明">
+                  <p style={{ margin: 0 }}>{degradedReason}</p>
+                </SecondaryBlock>
+              ) : null}
+
+              <details
+                style={{
+                  borderRadius: 22,
+                  border: "1px solid var(--border)",
+                  background: "white",
+                  overflow: "hidden"
+                }}
+              >
+                <summary
+                  style={{
+                    cursor: "pointer",
+                    listStyle: "none",
+                    padding: "18px 20px",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    borderBottom: "1px solid var(--border)"
+                  }}
+                >
+                  展开补充信息
+                </summary>
+
+                <div style={{ display: "grid", gap: 14, padding: 20 }}>
+                  <SecondaryBlock title="数据集与任务">
+                    <p style={{ margin: 0 }}>{formatDatasetTaskValue(latestBrief.datasetsTasks)}</p>
+                  </SecondaryBlock>
+
+                  {latestBrief.missingCapabilities && latestBrief.missingCapabilities.length > 0 ? (
+                    <SecondaryBlock title="当前缺失能力">
+                      <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
+                        {latestBrief.missingCapabilities.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </SecondaryBlock>
+                  ) : null}
+
+                  {latestBrief.warningFlags && latestBrief.warningFlags.length > 0 ? (
+                    <SecondaryBlock title="风险提示">
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {latestBrief.warningFlags.map((flag) => (
+                          <span
+                            key={flag}
+                            style={{
+                              fontSize: 12,
+                              color: "var(--muted)",
+                              background: "white",
+                              borderRadius: 999,
+                              padding: "6px 10px",
+                              border: "1px solid var(--border)"
+                            }}
+                          >
+                            {formatWarningFlag(flag)}
+                          </span>
+                        ))}
+                      </div>
+                    </SecondaryBlock>
+                  ) : null}
+
+                  {latestBrief.evidenceSnippets && latestBrief.evidenceSnippets.length > 0 ? (
+                    <SecondaryBlock title="证据片段">
+                      <div style={{ display: "grid", gap: 10 }}>
+                        {latestBrief.evidenceSnippets.slice(0, 3).map((snippet, index) => (
+                          <div
+                            key={`${snippet.field}-${index}`}
+                            style={{
+                              borderRadius: 14,
+                              padding: 14,
+                              background: "white",
+                              border: "1px solid var(--border)",
+                              display: "grid",
+                              gap: 6
+                            }}
+                          >
+                            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                              {snippet.field}
+                              {snippet.section ? ` / ${snippet.section}` : ""}
+                              {typeof snippet.pageHint === "number" ? ` / p.${snippet.pageHint}` : ""}
+                            </div>
+                            <div style={{ lineHeight: 1.75 }}>{snippet.quote}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </SecondaryBlock>
+                  ) : null}
+                </div>
+              </details>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  flexWrap: "wrap",
+                  padding: "14px 16px",
+                  borderRadius: 20,
+                  background: "var(--panel)",
+                  border: "1px solid var(--border)"
+                }}
+              >
+                <div style={{ display: "grid", gap: 4 }}>
+                  <strong style={{ fontSize: 15 }}>精读入口</strong>
+                  <span style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.6 }}>
+                    先保留入口，后续会接入更完整的精读阅读流�?                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  style={{
+                    padding: "10px 16px",
+                    borderRadius: 999,
+                    border: "1px solid rgba(61, 91, 124, 0.14)",
+                    background: "var(--accent)",
+                    color: "white",
+                    fontSize: 14,
+                    fontWeight: 600,
+                    opacity: 0.65,
+                    cursor: "not-allowed"
+                  }}
+                >
+                  进入精读
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: 18,
+                borderRadius: 20,
+                background: "var(--panel)",
+                border: "1px dashed var(--border)",
+                color: "var(--muted)",
+                lineHeight: 1.7
+              }}
+            >
+              还没有生成结构化速览。你可以使用上方按钮先生成速览�?            </div>
+          )}
+        </Surface>
+
+        {paperQuiz.questions.length > 0 ? (
+          <Surface title="理解小测">
+            <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.7 }}>
+              用几道轻量问题快速检查你是否真正理解了这篇论文，也可以先跳过�?            </p>
+
+            <form
+              action={`/api/papers/${paper.id}/quiz`}
+              method="post"
+              style={{ display: "grid", gap: 16 }}
+            >
+              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
+              <input type="hidden" name="intent" value="submit" />
+
+              {paperQuiz.questions.map((question, index) => (
+                <fieldset
+                  key={question.id}
+                  style={{
+                    margin: 0,
+                    border: "1px solid var(--border)",
+                    borderRadius: 20,
+                    padding: 18,
+                    display: "grid",
+                    gap: 12
+                  }}
+                >
+                  <legend style={{ padding: "0 8px", fontWeight: 600 }}>
+                    {`问题 ${index + 1}`}
+                  </legend>
+                  <div style={{ lineHeight: 1.7 }}>{question.prompt}</div>
+                  <div style={{ display: "grid", gap: 10 }}>
+                    {question.options.map((option) => (
+                      <label
+                        key={option.id}
+                        style={{
+                          display: "flex",
+                          gap: 10,
+                          alignItems: "flex-start",
+                          padding: 12,
+                          borderRadius: 16,
+                          background: "var(--panel)",
+                          border: "1px solid var(--border)",
+                          cursor: "pointer"
+                        }}
+                      >
+                        <input type="radio" name={`answer_${question.id}`} value={option.id} />
+                        <span style={{ lineHeight: 1.7 }}>{option.text}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="submit"
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 999,
+                    border: "none",
+                    background: "var(--accent)",
+                    color: "white",
+                    fontSize: 14,
+                    cursor: "pointer"
+                  }}
+                >
+                  提交小测
+                </button>
+              </div>
+            </form>
+
+            <form action={`/api/papers/${paper.id}/quiz`} method="post">
+              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
+              <input type="hidden" name="intent" value="skip" />
+              <button
+                type="submit"
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 999,
+                  border: "1px solid var(--border)",
+                  background: "white",
+                  color: "var(--muted)",
+                  fontSize: 14,
+                  cursor: "pointer"
+                }}
+              >
+                跳过小测
+              </button>
+            </form>
+          </Surface>
+        ) : null}
+      </section>
+    </main>
+  );
+}
+
