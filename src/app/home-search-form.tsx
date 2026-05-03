@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FormEvent, useState, useTransition } from "react";
+
+import styles from "./page.module.css";
+
+export function HomeSearchForm() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const trimmed = query.trim();
+
+    if (!trimmed) {
+      return;
+    }
+
+    startTransition(() => {
+      router.push(`/lookup?q=${encodeURIComponent(trimmed)}`);
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className={styles.searchForm}>
+      <div className={styles.searchRow}>
+        <input
+          type="text"
+          name="q"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="粘贴 arXiv 链接、输入 arXiv ID、关键词或论文标题"
+          className={styles.searchInput}
+          autoComplete="off"
+        />
+        <button
+          type="submit"
+          className={isPending ? `${styles.searchButton} ${styles.searchButtonPending}` : styles.searchButton}
+          disabled={isPending || query.trim().length === 0}
+          aria-busy={isPending}
+        >
+          {isPending ? "正在检索..." : "开始检索"}
+        </button>
+      </div>
+
+      <div className={styles.quickLinks}>
+        <Link href="/lookup?q=2604.21927" className={styles.quickLink}>
+          试试 arXiv ID
+        </Link>
+        <Link href="/lookup?q=retrieval%20augmented%20generation" className={styles.quickLink}>
+          试试研究关键词
+        </Link>
+        <Link href="/search?q=multimodal%20reasoning" className={styles.quickLink}>
+          浏览本地论文池
+        </Link>
+      </div>
+    </form>
+  );
+}

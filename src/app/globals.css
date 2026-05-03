@@ -74,3 +74,13 @@ pre {
 ::selection {
   background: rgba(47, 91, 134, 0.16);
 }
+
+@keyframes route-loading-slide {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(145%);
+  }
+}

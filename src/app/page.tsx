@@ -13,6 +13,7 @@ import {
   type RecommendationItem
 } from "@/server/papers/types";
 
+import { HomeSearchForm } from "./home-search-form";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -339,7 +340,8 @@ export default async function Home({ searchParams }: HomePageProps) {
               </p>
             </div>
 
-            <form action="/lookup" method="get" className={styles.searchForm}>
+            <HomeSearchForm />
+            {false ? <form action="/lookup" method="get" className={styles.searchForm}>
               <div className={styles.searchRow}>
                 <input
                   type="text"
@@ -363,7 +365,7 @@ export default async function Home({ searchParams }: HomePageProps) {
                   浏览本地论文库
                 </Link>
               </div>
-            </form>
+            </form> : null}
           </section>
 
           <aside className={`${styles.panel} ${styles.missionPanel}`}>

@@ -10,6 +10,7 @@ import {
 import { formatPublishedDate } from "@/server/papers/presentation";
 import { getPaperDetailSafe } from "@/server/papers/query-service";
 import { buildPaperQuiz } from "@/server/papers/quiz";
+import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { QuizPanel } from "./quiz-panel";
 
 export const dynamic = "force-dynamic";
@@ -215,16 +216,18 @@ function SecondaryBlock(props: { title: string; children: ReactNode }) {
 
 export default async function PaperDetailPage({ params }: PaperDetailPageProps) {
   const { paperId } = await params;
-  const anonToken = await getAnonymousTokenFromRequestContext();
-  const paper = await getPaperDetailSafe(paperId);
+  const [anonToken, paper] = await Promise.all([
+    getAnonymousTokenFromRequestContext(),
+    getPaperDetailSafe(paperId)
+  ]);
 
   if (!paper) {
     notFound();
   }
 
-  await recordPaperDetailViewSafe(anonToken, paperId);
-
-  const paperExperience = await getPaperExperienceStateSafe(anonToken, paperId);
+  const paperExperiencePromise = getPaperExperienceStateSafe(anonToken, paperId);
+  void recordPaperDetailViewSafe(anonToken, paperId);
+  const paperExperience = await paperExperiencePromise;
   const latestBrief = paper.latestBrief;
   const degradedReason = latestBrief ? formatDegradedReason(latestBrief.whyDegraded) : null;
   const paperQuiz = buildPaperQuiz(paper);
@@ -342,8 +345,9 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
             <form action={`/api/papers/${paper.id}/prepare-and-generate`} method="post" style={{ margin: 0 }}>
               <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
               <input type="hidden" name="forceRegenerate" value={latestBrief?.generationStatus === "failed" ? "1" : "0"} />
-              <button
+              <PendingSubmitButton
                 type="submit"
+                pendingText={t("\u6b63\u5728\u751f\u6210...")}
                 style={{
                   width: "100%",
                   padding: "12px 16px",
@@ -356,11 +360,14 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
                   lineHeight: 1.2,
                   cursor: "pointer"
                 }}
+                pendingStyle={{
+                  opacity: 0.84
+                }}
               >
                 {latestBrief?.generationStatus === "failed"
                   ? t("\u91cd\u65b0\u751f\u6210\u901f\u89c8")
                   : t("\u751f\u6210\u7ed3\u6784\u5316\u901f\u89c8")}
-              </button>
+              </PendingSubmitButton>
             </form>
 
             {paper.pdfUrl ? (
@@ -387,8 +394,9 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
 
             <form action={`/api/papers/${paper.id}/favorite`} method="post" style={{ margin: 0 }}>
               <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
-              <button
+              <PendingSubmitButton
                 type="submit"
+                pendingText={paperExperience.isFavorited ? t("\u6b63\u5728\u79fb\u51fa...") : t("\u6b63\u5728\u6536\u85cf...")}
                 style={{
                   width: "100%",
                   padding: "12px 14px",
@@ -399,9 +407,12 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
                   fontSize: 14,
                   cursor: "pointer"
                 }}
+                pendingStyle={{
+                  opacity: 0.78
+                }}
               >
                 {paperExperience.isFavorited ? t("\u53d6\u6d88\u6536\u85cf") : t("\u6536\u85cf")}
-              </button>
+              </PendingSubmitButton>
             </form>
           </div>
 
