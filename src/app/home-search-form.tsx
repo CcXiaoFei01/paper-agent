@@ -1,13 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState, useTransition } from "react";
+
+import { NavigationLink } from "@/components/navigation-link";
+import { useNavigationProgress } from "@/components/navigation-progress";
 
 import styles from "./page.module.css";
 
 export function HomeSearchForm() {
   const router = useRouter();
+  const { showNavigationProgress } = useNavigationProgress();
   const [query, setQuery] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -19,6 +22,10 @@ export function HomeSearchForm() {
     if (!trimmed) {
       return;
     }
+
+    showNavigationProgress({
+      title: "正在检索论文"
+    });
 
     startTransition(() => {
       router.push(`/lookup?q=${encodeURIComponent(trimmed)}`);
@@ -48,15 +55,27 @@ export function HomeSearchForm() {
       </div>
 
       <div className={styles.quickLinks}>
-        <Link href="/lookup?q=2604.21927" className={styles.quickLink}>
+        <NavigationLink
+          href="/lookup?q=2604.21927"
+          className={styles.quickLink}
+          pendingTitle="正在识别论文链接"
+        >
           试试 arXiv ID
-        </Link>
-        <Link href="/lookup?q=retrieval%20augmented%20generation" className={styles.quickLink}>
+        </NavigationLink>
+        <NavigationLink
+          href="/lookup?q=retrieval%20augmented%20generation"
+          className={styles.quickLink}
+          pendingTitle="正在检索论文"
+        >
           试试研究关键词
-        </Link>
-        <Link href="/search?q=multimodal%20reasoning" className={styles.quickLink}>
+        </NavigationLink>
+        <NavigationLink
+          href="/search?q=multimodal%20reasoning"
+          className={styles.quickLink}
+          pendingTitle="正在打开论文池"
+        >
           浏览本地论文池
-        </Link>
+        </NavigationLink>
       </div>
     </form>
   );

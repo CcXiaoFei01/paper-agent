@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { NavigationLink as Link } from "@/components/navigation-link";
 import { getAnonymousTokenFromRequestContext } from "@/server/papers/anonymous-user";
 import {
   getPaperExperienceStateSafe,

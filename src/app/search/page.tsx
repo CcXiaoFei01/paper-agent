@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavigationLink as Link } from "@/components/navigation-link";
 
 import { formatPublishedDate } from "@/server/papers/presentation";
 import { searchPaperCatalogSafe } from "@/server/papers/query-service";

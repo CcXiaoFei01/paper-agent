@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavigationLink as Link } from "@/components/navigation-link";
 
 import { getAnonymousTokenFromRequestContext } from "@/server/papers/anonymous-user";
 import { listFavoriteQueueSafe } from "@/server/papers/engagement";

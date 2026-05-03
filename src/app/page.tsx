@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavigationLink as Link } from "@/components/navigation-link";
 
 import { getAnonymousTokenFromRequestContext } from "@/server/papers/anonymous-user";
 import { getHomeDashboardSafe } from "@/server/papers/engagement";
@@ -235,7 +235,11 @@ function RecommendationRow(props: {
   const reasons = buildRecommendationReasons(props.item, props.activeDirection);
 
   return (
-    <Link href={`/papers/${props.item.id}`} className={styles.paperRow}>
+    <Link
+      href={`/papers/${props.item.id}`}
+      className={styles.paperRow}
+      pendingTitle="正在打开论文"
+    >
       <div className={styles.paperRowMain}>
         <div className={styles.paperTitleBlock}>
           <strong className={styles.paperTitle}>{props.item.title}</strong>

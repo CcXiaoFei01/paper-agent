@@ -1,7 +1,7 @@
 type RouteLoadingProps = {
   eyebrow?: string;
   title: string;
-  description: string;
+  description?: string;
 };
 
 export function RouteLoading(props: RouteLoadingProps) {
@@ -9,38 +9,39 @@ export function RouteLoading(props: RouteLoadingProps) {
     <div
       style={{
         position: "fixed",
-        top: 18,
+        top: "50%",
         left: "50%",
-        transform: "translateX(-50%)",
+        transform: "translate(-50%, -50%)",
         zIndex: 60,
-        width: "min(420px, calc(100vw - 28px))",
+        width: "min(560px, calc(100vw - 28px))",
         pointerEvents: "none"
       }}
     >
       <section
         style={{
-          borderRadius: 18,
+          borderRadius: 999,
           border: "1px solid var(--border)",
           background: "rgba(255, 255, 255, 0.9)",
           boxShadow: "0 10px 30px rgba(31, 43, 56, 0.12)",
           backdropFilter: "blur(14px)",
-          padding: "12px 14px",
+          padding: "14px 18px 12px",
           display: "grid",
           gap: 10
         }}
       >
         <div
           style={{
-            display: "grid",
-            gap: 4
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12
           }}
         >
           <div
             style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10
+              display: "grid",
+              gap: 4,
+              minWidth: 0
             }}
           >
             <p
@@ -55,37 +56,31 @@ export function RouteLoading(props: RouteLoadingProps) {
             >
               {props.eyebrow ?? "Loading"}
             </p>
-            <span
-              aria-hidden="true"
+            <strong
               style={{
-                width: 8,
-                height: 8,
-                borderRadius: 999,
-                background: "var(--accent)",
-                opacity: 0.82
+                margin: 0,
+                fontSize: 16,
+                lineHeight: 1.25,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis"
               }}
-            />
+            >
+              {props.title}
+            </strong>
           </div>
-          <strong
+          <span
+            aria-hidden="true"
             style={{
-              margin: 0,
-              fontSize: 15,
-              lineHeight: 1.35,
-              fontWeight: 700
+              width: 8,
+              height: 8,
+              flexShrink: 0,
+              borderRadius: 999,
+              background: "var(--accent)",
+              opacity: 0.82
             }}
-          >
-            {props.title}
-          </strong>
-          <p
-            style={{
-              margin: 0,
-              color: "var(--muted)",
-              fontSize: 12,
-              lineHeight: 1.5
-            }}
-          >
-            {props.description}
-          </p>
+          />
         </div>
 
         <div
