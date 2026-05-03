@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import {
   countRecommendations,
   getPaperDetail,
@@ -5,13 +7,46 @@ import {
   searchPapers
 } from "./repository";
 
+const getCachedRecommendations = unstable_cache(
+  async (direction: string | null, limit: number, offset: number, daysWindow: number) => {
+    return getRecommendations({
+      direction,
+      limit,
+      offset,
+      daysWindow
+    });
+  },
+  ["paper-agent-recommendations"],
+  {
+    revalidate: 120
+  }
+);
+
+const getCachedRecommendationCount = unstable_cache(
+  async (direction: string | null, daysWindow: number) => {
+    return countRecommendations({
+      direction,
+      daysWindow
+    });
+  },
+  ["paper-agent-recommendation-count"],
+  {
+    revalidate: 120
+  }
+);
+
 export async function listRecommendations(options?: {
   direction?: string | null;
   limit?: number;
   offset?: number;
   daysWindow?: number;
 }) {
-  return getRecommendations(options);
+  return getCachedRecommendations(
+    options?.direction ?? null,
+    options?.limit ?? 20,
+    options?.offset ?? 0,
+    options?.daysWindow ?? 7
+  );
 }
 
 export async function listRecommendationsSafe(options?: {
@@ -31,7 +66,7 @@ export async function countRecommendationPool(options?: {
   direction?: string | null;
   daysWindow?: number;
 }) {
-  return countRecommendations(options);
+  return getCachedRecommendationCount(options?.direction ?? null, options?.daysWindow ?? 7);
 }
 
 export async function countRecommendationPoolSafe(options?: {

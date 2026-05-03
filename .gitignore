@@ -4,6 +4,7 @@
 # next
 /.next
 /out
+/.npm-cache
 
 # local env
 .env

@@ -21,6 +21,19 @@ function getTodayRange() {
   return { start, end };
 }
 
+async function findAnonymousUserIdByToken(anonToken: string) {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: anonymousUsers.id
+    })
+    .from(anonymousUsers)
+    .where(eq(anonymousUsers.anonToken, anonToken))
+    .limit(1);
+
+  return rows[0]?.id ?? null;
+}
+
 async function getOrCreateAnonymousUserId(anonToken: string) {
   const db = getDb();
   const now = new Date();
@@ -213,7 +226,7 @@ export async function getPaperExperienceState(
     };
   }
 
-  const userId = await getOrCreateAnonymousUserId(anonToken);
+  const userId = await findAnonymousUserIdByToken(anonToken);
 
   if (!userId) {
     return {
@@ -351,7 +364,7 @@ export async function getHomeDashboard(anonToken: string | null): Promise<HomeDa
     return emptyDashboard;
   }
 
-  const userId = await getOrCreateAnonymousUserId(anonToken);
+  const userId = await findAnonymousUserIdByToken(anonToken);
 
   if (!userId) {
     return emptyDashboard;
@@ -392,7 +405,7 @@ export async function listFavoriteQueue(anonToken: string | null): Promise<Favor
     return [];
   }
 
-  const userId = await getOrCreateAnonymousUserId(anonToken);
+  const userId = await findAnonymousUserIdByToken(anonToken);
 
   if (!userId) {
     return [];

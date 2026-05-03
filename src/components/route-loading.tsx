@@ -6,54 +6,82 @@ type RouteLoadingProps = {
 
 export function RouteLoading(props: RouteLoadingProps) {
   return (
-    <main
+    <div
       style={{
-        minHeight: "100vh",
-        padding: "40px 20px 72px",
-        display: "grid",
-        placeItems: "center"
+        position: "fixed",
+        top: 18,
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 60,
+        width: "min(420px, calc(100vw - 28px))",
+        pointerEvents: "none"
       }}
     >
       <section
         style={{
-          width: "min(560px, 100%)",
-          borderRadius: 28,
+          borderRadius: 18,
           border: "1px solid var(--border)",
-          background: "rgba(255, 255, 255, 0.94)",
-          boxShadow: "var(--shadow-sm)",
-          padding: 28,
+          background: "rgba(255, 255, 255, 0.9)",
+          boxShadow: "0 10px 30px rgba(31, 43, 56, 0.12)",
+          backdropFilter: "blur(14px)",
+          padding: "12px 14px",
           display: "grid",
-          gap: 18
+          gap: 10
         }}
       >
-        <div style={{ display: "grid", gap: 8 }}>
-          <p
+        <div
+          style={{
+            display: "grid",
+            gap: 4
+          }}
+        >
+          <div
             style={{
-              margin: 0,
-              color: "var(--accent)",
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.16em",
-              textTransform: "uppercase"
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10
             }}
           >
-            {props.eyebrow ?? "Loading"}
-          </p>
-          <h1
+            <p
+              style={{
+                margin: 0,
+                color: "var(--accent)",
+                fontSize: 10,
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase"
+              }}
+            >
+              {props.eyebrow ?? "Loading"}
+            </p>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 999,
+                background: "var(--accent)",
+                opacity: 0.82
+              }}
+            />
+          </div>
+          <strong
             style={{
               margin: 0,
-              fontFamily: "var(--font-serif)",
-              fontSize: "clamp(1.8rem, 3vw, 2.6rem)",
-              lineHeight: 1.04
+              fontSize: 15,
+              lineHeight: 1.35,
+              fontWeight: 700
             }}
           >
             {props.title}
-          </h1>
+          </strong>
           <p
             style={{
               margin: 0,
               color: "var(--muted)",
-              lineHeight: 1.7
+              fontSize: 12,
+              lineHeight: 1.5
             }}
           >
             {props.description}
@@ -64,7 +92,7 @@ export function RouteLoading(props: RouteLoadingProps) {
           aria-hidden="true"
           style={{
             width: "100%",
-            height: 10,
+            height: 6,
             overflow: "hidden",
             borderRadius: 999,
             background: "rgba(47, 91, 134, 0.12)"
@@ -72,7 +100,7 @@ export function RouteLoading(props: RouteLoadingProps) {
         >
           <div
             style={{
-              width: "38%",
+              width: "32%",
               height: "100%",
               borderRadius: 999,
               background: "linear-gradient(90deg, #7da4c7 0%, #2f5b86 100%)",
@@ -81,6 +109,6 @@ export function RouteLoading(props: RouteLoadingProps) {
           />
         </div>
       </section>
-    </main>
+    </div>
   );
 }

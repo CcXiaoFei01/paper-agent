@@ -277,10 +277,17 @@ export default async function Home({ searchParams }: HomePageProps) {
     : null;
   const requestedPage = normalizePage(resolvedSearchParams.page);
   const anonToken = await getAnonymousTokenFromRequestContext();
+  const pageOffset = (requestedPage - 1) * RECOMMENDATION_PAGE_SIZE;
 
-  const [totalRecommendations, dashboard] = await Promise.all([
+  const [totalRecommendations, recommendations, dashboard] = await Promise.all([
     countRecommendationPoolSafe({
       direction: activeDirection,
+      daysWindow: RECOMMENDATION_DAYS_WINDOW
+    }),
+    listRecommendationsSafe({
+      direction: activeDirection,
+      limit: RECOMMENDATION_PAGE_SIZE,
+      offset: pageOffset,
       daysWindow: RECOMMENDATION_DAYS_WINDOW
     }),
     getHomeDashboardSafe(anonToken)
@@ -288,17 +295,19 @@ export default async function Home({ searchParams }: HomePageProps) {
 
   const totalPages = Math.max(1, Math.ceil(totalRecommendations / RECOMMENDATION_PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
-  const pageOffset = (currentPage - 1) * RECOMMENDATION_PAGE_SIZE;
+  const effectivePageOffset = (currentPage - 1) * RECOMMENDATION_PAGE_SIZE;
+  const visibleRecommendations =
+    effectivePageOffset === pageOffset
+      ? recommendations
+      : await listRecommendationsSafe({
+          direction: activeDirection,
+          limit: RECOMMENDATION_PAGE_SIZE,
+          offset: effectivePageOffset,
+          daysWindow: RECOMMENDATION_DAYS_WINDOW
+        });
 
-  const recommendations = await listRecommendationsSafe({
-    direction: activeDirection,
-    limit: RECOMMENDATION_PAGE_SIZE,
-    offset: pageOffset,
-    daysWindow: RECOMMENDATION_DAYS_WINDOW
-  });
-
-  const featuredRecommendation = recommendations[0] ?? null;
-  const remainingRecommendations = recommendations.slice(1);
+  const featuredRecommendation = visibleRecommendations[0] ?? null;
+  const remainingRecommendations = visibleRecommendations.slice(1);
   const taskDefinitions = buildTaskDefinitions(dashboard.dailyTasks);
   const completedTaskCount = getCompletedTaskCount(dashboard.dailyTasks);
   const overallProgress = getOverallProgress(dashboard.dailyTasks);
@@ -310,8 +319,8 @@ export default async function Home({ searchParams }: HomePageProps) {
     topDirection
   });
 
-  const visibleStart = totalRecommendations === 0 ? 0 : pageOffset + 1;
-  const visibleEnd = Math.min(pageOffset + recommendations.length, totalRecommendations);
+  const visibleStart = totalRecommendations === 0 ? 0 : effectivePageOffset + 1;
+  const visibleEnd = Math.min(effectivePageOffset + visibleRecommendations.length, totalRecommendations);
   const paginationPages = Array.from({ length: totalPages }, (_, index) => index + 1);
 
   return (
