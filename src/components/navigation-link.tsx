@@ -25,6 +25,7 @@ export function NavigationLink({
   pendingEyebrow,
   target,
   rel,
+  onClick,
   ...props
 }: NavigationLinkProps) {
   const { showNavigationProgress } = useNavigationProgress();
@@ -38,6 +39,8 @@ export function NavigationLink({
       rel={rel}
       {...props}
       onClick={(event) => {
+        onClick?.(event);
+
         if (
           event.defaultPrevented ||
           isModifiedEvent(event) ||
@@ -49,7 +52,6 @@ export function NavigationLink({
           return;
         }
 
-        event.preventDefault();
         showNavigationProgress({
           eyebrow: pendingEyebrow,
           title: pendingTitle
