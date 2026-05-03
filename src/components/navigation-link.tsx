@@ -1,21 +1,15 @@
 "use client";
 
-import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
-import { useTransition } from "react";
-import { useRouter } from "next/navigation";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import NextLink from "next/link";
 
 import { useNavigationProgress } from "./navigation-progress";
 
-type NavigationLinkProps = Omit<
-  AnchorHTMLAttributes<HTMLAnchorElement>,
-  "href" | "children"
-> & {
+type NavigationLinkProps = Omit<ComponentProps<typeof NextLink>, "href" | "children"> & {
   href: string;
   children: ReactNode;
   pendingTitle?: string;
   pendingEyebrow?: string;
-  replace?: boolean;
-  scroll?: boolean;
 };
 
 function isModifiedEvent(event: MouseEvent<HTMLAnchorElement>) {
@@ -29,18 +23,14 @@ export function NavigationLink({
   style,
   pendingTitle,
   pendingEyebrow,
-  replace = false,
-  scroll = true,
   target,
   rel,
   ...props
 }: NavigationLinkProps) {
-  const router = useRouter();
   const { showNavigationProgress } = useNavigationProgress();
-  const [, startTransition] = useTransition();
 
   return (
-    <a
+    <NextLink
       href={href}
       className={className}
       style={style}
@@ -64,18 +54,9 @@ export function NavigationLink({
           eyebrow: pendingEyebrow,
           title: pendingTitle
         });
-
-        startTransition(() => {
-          if (replace) {
-            router.replace(href, { scroll });
-            return;
-          }
-
-          router.push(href, { scroll });
-        });
       }}
     >
       {children}
-    </a>
+    </NextLink>
   );
 }

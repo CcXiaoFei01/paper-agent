@@ -489,7 +489,7 @@ export async function getPaperDetail(paperId: string): Promise<PaperDetail | nul
     return null;
   }
 
-  const sourceRows = await db
+  const sourceRowsPromise = db
     .select({
       sourceType: paperSources.sourceType,
       extractionStatus: paperSources.extractionStatus,
@@ -500,8 +500,8 @@ export async function getPaperDetail(paperId: string): Promise<PaperDetail | nul
     .where(eq(paperSources.paperId, paperId))
     .orderBy(paperSources.sourceType);
 
-  const briefRows = paper.latestBriefId
-    ? await db
+  const briefRowsPromise = paper.latestBriefId
+    ? db
         .select({
           id: paperBriefs.id,
           mode: paperBriefs.mode,
@@ -542,7 +542,9 @@ export async function getPaperDetail(paperId: string): Promise<PaperDetail | nul
         .from(paperBriefs)
         .where(eq(paperBriefs.id, paper.latestBriefId))
         .limit(1)
-    : [];
+    : Promise.resolve([]);
+
+  const [sourceRows, briefRows] = await Promise.all([sourceRowsPromise, briefRowsPromise]);
 
   return {
     id: paper.id,

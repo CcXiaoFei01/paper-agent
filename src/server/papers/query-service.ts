@@ -35,6 +35,16 @@ const getCachedRecommendationCount = unstable_cache(
   }
 );
 
+const getCachedPaperDetail = unstable_cache(
+  async (paperId: string) => {
+    return getPaperDetail(paperId);
+  },
+  ["paper-agent-paper-detail"],
+  {
+    revalidate: 120
+  }
+);
+
 export async function listRecommendations(options?: {
   direction?: string | null;
   limit?: number;
@@ -100,7 +110,7 @@ export async function searchPaperCatalogSafe(options: {
 
 export async function getPaperDetailSafe(paperId: string) {
   try {
-    return await getPaperDetail(paperId);
+    return await getCachedPaperDetail(paperId);
   } catch {
     return null;
   }
