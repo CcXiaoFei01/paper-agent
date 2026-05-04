@@ -753,7 +753,8 @@ export async function getLatestBriefRow(paperId: string) {
       generationStatus: paperBriefs.generationStatus,
       sourceSnapshotHash: paperBriefs.sourceSnapshotHash,
       retryCount: paperBriefs.retryCount,
-      promptVersion: paperBriefs.promptVersion
+      promptVersion: paperBriefs.promptVersion,
+      startedAt: paperBriefs.startedAt
     })
     .from(paperBriefs)
     .where(eq(paperBriefs.paperId, paperId))

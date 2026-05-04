@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prepareAndGenerateBriefForPaperById } from "@/server/papers/service";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
 type RouteContext = {
   params: Promise<{
     paperId: string;
@@ -11,6 +14,7 @@ type RouteContext = {
 export async function POST(request: NextRequest, context: RouteContext) {
   const { paperId } = await context.params;
   const formData = await request.formData();
+  const responseFormat = request.nextUrl.searchParams.get("format");
   const forceRegenerate =
     String(formData.get("forceRegenerate") ?? "").trim() === "1";
   const redirectTo =
@@ -37,6 +41,28 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (result.reason) {
     redirectUrl.searchParams.set("reason", result.reason);
+  }
+
+  if (result.briefStatus === "processing") {
+    redirectUrl.searchParams.set("autostart", "1");
+  }
+
+  if (responseFormat === "json") {
+    return NextResponse.json(
+      {
+        ok: true,
+        status: result.status,
+        prepStatus: result.prepStatus,
+        briefStatus: result.briefStatus,
+        briefId: result.briefId,
+        reason: result.reason
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store"
+        }
+      }
+    );
   }
 
   return NextResponse.redirect(redirectUrl, 303);

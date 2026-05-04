@@ -30,6 +30,40 @@ const SECTION_KEYWORDS = [
   "limitation"
 ];
 
+const ALLOWED_WARNING_FLAGS = new Set([
+  "pdf_extraction_failed",
+  "insufficient_evidence",
+  "no_experiment_section",
+  "no_method_section",
+  "abstract_only",
+  "low_text_quality",
+  "missing_key_results",
+  "no_datasets_found",
+  "datasets_extraction_failed"
+]);
+
+function asWarningFlags(value: unknown) {
+  return asStringArray(value).filter((item) => ALLOWED_WARNING_FLAGS.has(item));
+}
+
+function normalizeEvidenceSnippets(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((item) => {
+      const normalized = { ...item };
+
+      if (normalized.page_hint === null) {
+        delete normalized.page_hint;
+      }
+
+      return normalized;
+    });
+}
+
 function cleanModelJson(rawText: string) {
   const trimmed = rawText.trim();
 
@@ -103,7 +137,7 @@ function normalizeModelOutput(input: unknown) {
       typeof generationNotes.used_pdf_text === "boolean" ? generationNotes.used_pdf_text : false;
     generationNotes.used_abstract =
       typeof generationNotes.used_abstract === "boolean" ? generationNotes.used_abstract : true;
-    generationNotes.warning_flags = asStringArray(generationNotes.warning_flags);
+    generationNotes.warning_flags = asWarningFlags(generationNotes.warning_flags);
 
     record.core_innovations = asStringArray(record.core_innovations);
     record.key_results = asStringArray(record.key_results);
@@ -128,6 +162,29 @@ function normalizeModelOutput(input: unknown) {
       typeof record.user_message === "string" && record.user_message.trim().length > 0
         ? record.user_message
         : "当前正文证据不足，已为你生成低置信度速览，可先用来做初筛参考。";
+    record.datasets_tasks =
+      record.datasets_tasks && typeof record.datasets_tasks === "object"
+        ? record.datasets_tasks
+        : { items: [], status: "extraction_failed" };
+    record.generation_notes = generationNotes;
+  }
+
+  if (record.mode === "full_brief") {
+    const generationNotes =
+      record.generation_notes && typeof record.generation_notes === "object"
+        ? { ...(record.generation_notes as Record<string, unknown>) }
+        : {};
+
+    generationNotes.used_pdf_text =
+      typeof generationNotes.used_pdf_text === "boolean" ? generationNotes.used_pdf_text : false;
+    generationNotes.used_abstract =
+      typeof generationNotes.used_abstract === "boolean" ? generationNotes.used_abstract : true;
+    generationNotes.warning_flags = asWarningFlags(generationNotes.warning_flags);
+
+    record.core_innovations = asStringArray(record.core_innovations);
+    record.key_results = asStringArray(record.key_results);
+    record.limitations = asStringArray(record.limitations);
+    record.evidence_snippets = normalizeEvidenceSnippets(record.evidence_snippets);
     record.datasets_tasks =
       record.datasets_tasks && typeof record.datasets_tasks === "object"
         ? record.datasets_tasks

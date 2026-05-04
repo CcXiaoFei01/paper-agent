@@ -40,6 +40,8 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const BRIEF_PROCESSING_STALE_MS = 6 * 60 * 1000;
+
 function toSafeErrorMessage(value: string, fallback: string) {
   return sanitizeErrorMessage(value) ?? fallback;
 }
@@ -791,6 +793,22 @@ export async function generateBriefForPaperById(
   }
 
   if (latestBrief.generationStatus === "processing") {
+    const startedAt = latestBrief.startedAt instanceof Date ? latestBrief.startedAt : null;
+    const isStaleProcessing =
+      !startedAt || Date.now() - startedAt.getTime() >= BRIEF_PROCESSING_STALE_MS;
+
+    if (isStaleProcessing) {
+      await markBriefFailed({
+        briefId: latestBrief.id,
+        paperId,
+        errorType: "stale_processing",
+        errorMessage: "Previous brief generation stalled and was reset",
+        retryCount: latestBrief.retryCount + 1
+      });
+
+      return processBriefGeneration(latestBrief.id);
+    }
+
     return {
       status: "processing" as const,
       briefId: latestBrief.id
@@ -875,16 +893,15 @@ export async function prepareAndGenerateBriefForPaperById(
     };
   }
 
-  const briefResult = await generateBriefForPaperById(paperId, {
-    forceRegenerate: options?.forceRegenerate ?? true
-  });
-
   return {
     status: "completed" as const,
     prepStatus: prepareResult.status,
-    briefStatus: briefResult.status,
-    briefId: "briefId" in briefResult ? briefResult.briefId : undefined,
-    reason: "reason" in briefResult ? briefResult.reason : undefined
+    briefStatus: "processing" as const,
+    briefId: prepareResult.briefId,
+    reason:
+      options?.forceRegenerate === false
+        ? "Brief preparation completed"
+        : "Brief queued for background generation"
   };
 }
 

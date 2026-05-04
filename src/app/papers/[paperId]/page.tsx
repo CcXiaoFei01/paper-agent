@@ -11,6 +11,7 @@ import { formatPublishedDate } from "@/server/papers/presentation";
 import { getPaperDetailSafe } from "@/server/papers/query-service";
 import { buildPaperQuiz } from "@/server/papers/quiz";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { BriefGenerationControl } from "./brief-generation-control";
 import { QuizPanel } from "./quiz-panel";
 
 export const dynamic = "force-dynamic";
@@ -342,33 +343,10 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
               gap: 10
             }}
           >
-            <form action={`/api/papers/${paper.id}/prepare-and-generate`} method="post" style={{ margin: 0 }}>
-              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
-              <input type="hidden" name="forceRegenerate" value={latestBrief?.generationStatus === "failed" ? "1" : "0"} />
-              <PendingSubmitButton
-                type="submit"
-                pendingText={t("\u6b63\u5728\u751f\u6210...")}
-                style={{
-                  width: "100%",
-                  padding: "12px 16px",
-                  borderRadius: 16,
-                  border: "none",
-                  background: "var(--accent)",
-                  color: "white",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  lineHeight: 1.2,
-                  cursor: "pointer"
-                }}
-                pendingStyle={{
-                  opacity: 0.84
-                }}
-              >
-                {latestBrief?.generationStatus === "failed"
-                  ? t("\u91cd\u65b0\u751f\u6210\u901f\u89c8")
-                  : t("\u751f\u6210\u7ed3\u6784\u5316\u901f\u89c8")}
-              </PendingSubmitButton>
-            </form>
+            <BriefGenerationControl
+              paperId={paper.id}
+              briefGenerationStatus={paper.briefGenerationStatus}
+            />
 
             {paper.pdfUrl ? (
               <a
