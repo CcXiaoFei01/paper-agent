@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { isLlmConfigured } from "@/server/llm/config";
 
 import { fetchArxivPaperById, fetchLatestArxivPapers, normalizeArxivInput } from "./arxiv";
-import { generateStructuredBrief, generateWorthReadingDecision } from "./brief-generator";
+import { generateQuickBrief, generateStructuredBrief, generateWorthReadingDecision } from "./brief-generator";
 import {
   BRIEF_PROMPT_VERSION,
   fullBriefDraftSchema,
@@ -41,6 +41,7 @@ function sleep(ms: number) {
 }
 
 const BRIEF_PROCESSING_STALE_MS = 6 * 60 * 1000;
+const ENABLE_WORTH_READING_SECOND_PASS = process.env.ENABLE_WORTH_READING_SECOND_PASS === "1";
 
 function toSafeErrorMessage(value: string, fallback: string) {
   return sanitizeErrorMessage(value) ?? fallback;
@@ -269,7 +270,7 @@ function toAutoDegradedBrief(job: BriefGenerationJob, brief: FullBriefDraft, err
 }
 
 async function generateStructuredBriefWithRetry(job: BriefGenerationJob) {
-  const maxAttempts = 3;
+  const maxAttempts = 2;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -290,7 +291,7 @@ async function generateStructuredBriefWithRetry(job: BriefGenerationJob) {
 }
 
 async function generateWorthReadingDecisionWithRetry(job: BriefGenerationJob, brief: FullBriefDraft) {
-  const maxAttempts = 2;
+  const maxAttempts = 1;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -581,6 +582,51 @@ export async function preparePaperForBriefGeneration(paper: {
   pdfUrl: string | null;
   sourceUrl: string | null;
 }, options?: { forceEnqueue?: boolean }) {
+  const sourceResult = await preparePdfSourceForPaper(paper);
+
+  if (sourceResult.status === "failed") {
+    return {
+      paperId: paper.id,
+      status: "failed" as const,
+      reason: sourceResult.reason
+    };
+  }
+
+  if (sourceResult.status === "already_prepared" && !options?.forceEnqueue) {
+    return {
+      paperId: paper.id,
+      status: "already_prepared" as const
+    };
+  }
+
+  const sourceSnapshotHash = buildSourceSnapshotHash({
+    title: paper.title,
+    abstract: paper.abstract,
+    pdfText: sourceResult.normalizedPdfText
+  });
+
+  const brief = await enqueuePendingBrief({
+    paperId: paper.id,
+    title: paper.title,
+    sourceSnapshotHash,
+    usedPdfText: true,
+    usedAbstract: Boolean(paper.abstract)
+  });
+
+  return {
+    paperId: paper.id,
+    status: "prepared" as const,
+    briefId: brief.id
+  };
+}
+
+async function preparePdfSourceForPaper(paper: {
+  id: string;
+  title: string;
+  abstract: string | null;
+  pdfUrl: string | null;
+  sourceUrl: string | null;
+}) {
   if (!paper.pdfUrl) {
     await upsertPaperSources([
       {
@@ -600,7 +646,6 @@ export async function preparePaperForBriefGeneration(paper: {
     ]);
 
     return {
-      paperId: paper.id,
       status: "failed" as const,
       reason: "PDF URL missing"
     };
@@ -609,31 +654,9 @@ export async function preparePaperForBriefGeneration(paper: {
   const existingPdfSource = await getPaperSourceByType(paper.id, "pdf_text");
 
   if (existingPdfSource?.extractionStatus === "completed") {
-    if (options?.forceEnqueue) {
-      const sourceSnapshotHash = buildSourceSnapshotHash({
-        title: paper.title,
-        abstract: paper.abstract,
-        pdfText: existingPdfSource.normalizedContent
-      });
-
-      const brief = await enqueuePendingBrief({
-        paperId: paper.id,
-        title: paper.title,
-        sourceSnapshotHash,
-        usedPdfText: true,
-        usedAbstract: Boolean(paper.abstract)
-      });
-
-      return {
-        paperId: paper.id,
-        status: "prepared" as const,
-        briefId: brief.id
-      };
-    }
-
     return {
-      paperId: paper.id,
-      status: "already_prepared" as const
+      status: "already_prepared" as const,
+      normalizedPdfText: existingPdfSource.normalizedContent ?? ""
     };
   }
 
@@ -677,9 +700,8 @@ export async function preparePaperForBriefGeneration(paper: {
     });
 
     return {
-      paperId: paper.id,
       status: "prepared" as const,
-      briefId: brief.id
+      normalizedPdfText: safeNormalizedText
     };
   } catch (error) {
     const safeReason = toSafeErrorMessage(
@@ -705,7 +727,6 @@ export async function preparePaperForBriefGeneration(paper: {
     ]);
 
     return {
-      paperId: paper.id,
       status: "failed" as const,
       reason: safeReason
     };
@@ -739,6 +760,55 @@ export async function preparePaperForBriefById(paperId: string) {
   }
 
   return preparePaperForBriefGeneration(candidate);
+}
+
+async function ensureAbstractBriefJobForPaperById(
+  paperId: string,
+  options?: { forceRegenerate?: boolean }
+) {
+  const candidate = await getBriefPreparationCandidateByPaperId(paperId);
+
+  if (!candidate) {
+    return {
+      status: "not_found" as const,
+      reason: "Paper not found"
+    };
+  }
+
+  const sourceSnapshotHash = buildSourceSnapshotHash({
+    title: candidate.title,
+    abstract: candidate.abstract,
+    pdfText: null
+  });
+
+  const latestBrief = await getLatestBriefRow(paperId);
+
+  if (
+    latestBrief &&
+    !options?.forceRegenerate &&
+    latestBrief.sourceSnapshotHash === sourceSnapshotHash &&
+    (latestBrief.generationStatus === "completed" ||
+      latestBrief.generationStatus === "degraded" ||
+      latestBrief.generationStatus === "processing")
+  ) {
+    return {
+      status: latestBrief.generationStatus === "processing" ? ("processing" as const) : ("already_generated" as const),
+      briefId: latestBrief.id
+    };
+  }
+
+  const brief = await enqueuePendingBrief({
+    paperId,
+    title: candidate.title,
+    sourceSnapshotHash,
+    usedPdfText: false,
+    usedAbstract: Boolean(candidate.abstract)
+  });
+
+  return {
+    status: "prepared" as const,
+    briefId: brief.id
+  };
 }
 
 export async function generateBriefForPaperById(
@@ -905,6 +975,153 @@ export async function prepareAndGenerateBriefForPaperById(
   };
 }
 
+export async function generateQuickBriefForPaperById(
+  paperId: string,
+  options?: { forceRegenerate?: boolean }
+) {
+  if (!isLlmConfigured()) {
+    return {
+      status: "missing_config" as const,
+      reason: "LLM_API_KEY is missing"
+    };
+  }
+
+  const ensured = await ensureAbstractBriefJobForPaperById(paperId, options);
+
+  if (ensured.status === "not_found") {
+    return ensured;
+  }
+
+  if (ensured.status === "already_generated" || ensured.status === "processing") {
+    return ensured;
+  }
+
+  const job = await getBriefGenerationJob(ensured.briefId);
+
+  if (!job) {
+    return {
+      status: "not_found" as const,
+      reason: "Brief job not found"
+    };
+  }
+
+  if (!job.paper.abstract?.trim()) {
+    return {
+      status: "failed" as const,
+      reason: "Abstract is missing"
+    };
+  }
+
+  try {
+    const generated = await generateQuickBrief(job);
+    const worthReadingDecision = buildWorthReadingFallback({
+      researchProblem: generated.brief.research_problem ?? null,
+      methodGap: generated.brief.method_gap ?? null,
+      coreInnovations: generated.brief.core_innovations,
+      methodSummary: generated.brief.method_summary ?? null,
+      keyResults: generated.brief.key_results,
+      limitations: generated.brief.limitations,
+      oneSentenceTakeaway: generated.brief.one_sentence_takeaway ?? null,
+      summary: generated.brief.summary
+    });
+
+    await saveGeneratedBriefResult({
+      briefId: job.briefId,
+      paperId: job.paperId,
+      mode: "degraded_brief",
+      generationStatus: "degraded",
+      title: generated.brief.title,
+      titleTranslation: generated.brief.title_zh,
+      researchProblem: generated.brief.research_problem ?? null,
+      methodGap: generated.brief.method_gap ?? null,
+      coreInnovations: generated.brief.core_innovations,
+      methodSummary: generated.brief.method_summary ?? null,
+      datasetsTasks: generated.brief.datasets_tasks,
+      keyResults: generated.brief.key_results,
+      limitations: generated.brief.limitations,
+      worthReading: worthReadingDecision.worth_reading,
+      worthReadingConfidence: worthReadingDecision.worth_reading_confidence,
+      worthReadingReason: "这是基于摘要生成的快速判断，适合先做初筛，完整版会继续补全证据后再更新建议。",
+      oneSentenceTakeaway: generated.brief.one_sentence_takeaway ?? null,
+      summary: generated.brief.summary,
+      summarySource: generated.brief.summary_source,
+      whyDegraded: generated.brief.why_degraded,
+      knownLimits: generated.brief.known_limits,
+      missingCapabilities: generated.brief.missing_capabilities,
+      canJudgeWorthReading: false,
+      userMessage: generated.brief.user_message,
+      evidenceSnippets: [],
+      usedPdfText: false,
+      usedAbstract: true,
+      warningFlags: generated.brief.generation_notes.warning_flags,
+      modelName: generated.model,
+      modelProvider: generated.provider,
+      promptVersion: generated.promptVersion
+    });
+
+    await markBriefProcessing(job.briefId, job.paperId);
+
+    return {
+      status: "processing" as const,
+      briefId: job.briefId
+    };
+  } catch (error) {
+    const normalizedError = classifyBriefError(error);
+
+    await markBriefFailed({
+      briefId: job.briefId,
+      paperId: job.paperId,
+      errorType: normalizedError.errorType,
+      errorMessage: normalizedError.errorMessage,
+      retryCount: job.retryCount + 1
+    });
+
+    return {
+      status: "failed" as const,
+      reason: normalizedError.errorMessage
+    };
+  }
+}
+
+export async function upgradeBriefForPaperById(paperId: string) {
+  const latestBrief = await getLatestBriefRow(paperId);
+
+  if (!latestBrief) {
+    return {
+      status: "not_ready" as const,
+      reason: "Generate a quick brief first"
+    };
+  }
+
+  const candidate = await getBriefPreparationCandidateByPaperId(paperId);
+
+  if (!candidate) {
+    return {
+      status: "not_found" as const,
+      reason: "Paper not found"
+    };
+  }
+
+  const prepareResult = await preparePdfSourceForPaper(candidate);
+
+  if (prepareResult.status === "failed") {
+    await markBriefFailed({
+      briefId: latestBrief.id,
+      paperId,
+      errorType: "pdf_preparation_failed",
+      errorMessage: prepareResult.reason,
+      retryCount: latestBrief.retryCount + 1
+    });
+
+    return {
+      status: "failed" as const,
+      reason: prepareResult.reason
+    };
+  }
+
+  return processBriefGeneration(latestBrief.id);
+}
+
 export async function processBriefGeneration(briefId: string) {
   const job = await getBriefGenerationJob(briefId);
 
@@ -1010,15 +1227,28 @@ export async function processBriefGeneration(briefId: string) {
         | null = null;
       let usedWorthReadingFallback = false;
 
-      try {
-        const worthReadingResult = await generateWorthReadingDecisionWithRetry(job, generated.brief);
-        worthReadingDecision = worthReadingResult.decision;
+      if (ENABLE_WORTH_READING_SECOND_PASS) {
+        try {
+          const worthReadingResult = await generateWorthReadingDecisionWithRetry(job, generated.brief);
+          worthReadingDecision = worthReadingResult.decision;
 
-        fullBriefSchema.parse({
-          ...generated.brief,
-          ...worthReadingDecision
-        });
-      } catch {
+          fullBriefSchema.parse({
+            ...generated.brief,
+            ...worthReadingDecision
+          });
+        } catch {
+          worthReadingDecision = buildWorthReadingFallback({
+            researchProblem: generated.brief.research_problem,
+            methodGap: generated.brief.method_gap,
+            coreInnovations: generated.brief.core_innovations,
+            methodSummary: generated.brief.method_summary,
+            keyResults: generated.brief.key_results,
+            limitations: generated.brief.limitations,
+            oneSentenceTakeaway: generated.brief.one_sentence_takeaway
+          });
+          usedWorthReadingFallback = true;
+        }
+      } else {
         worthReadingDecision = buildWorthReadingFallback({
           researchProblem: generated.brief.research_problem,
           methodGap: generated.brief.method_gap,

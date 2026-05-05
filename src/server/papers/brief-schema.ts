@@ -143,6 +143,14 @@ export const degradedBriefSchema = z.object({
   generation_notes: generationNotesSchema
 });
 
+export const quickDegradedBriefSchema = degradedBriefSchema.extend({
+  summary_source: z.literal("abstract_rewrite"),
+  generation_notes: generationNotesSchema.extend({
+    used_pdf_text: z.literal(false),
+    used_abstract: z.literal(true)
+  })
+});
+
 export const generatedBriefSchema = z.discriminatedUnion("mode", [
   fullBriefSchema,
   degradedBriefSchema
@@ -156,6 +164,7 @@ export const modelGeneratedBriefSchema = z.discriminatedUnion("mode", [
 export type FullBrief = z.infer<typeof fullBriefSchema>;
 export type FullBriefDraft = z.infer<typeof fullBriefDraftBaseSchema>;
 export type DegradedBrief = z.infer<typeof degradedBriefSchema>;
+export type QuickDegradedBrief = z.infer<typeof quickDegradedBriefSchema>;
 export type GeneratedBrief = z.infer<typeof generatedBriefSchema>;
 export type ModelGeneratedBrief = z.infer<typeof modelGeneratedBriefSchema>;
 export type WarningFlag = z.infer<typeof warningFlagSchema>;

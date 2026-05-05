@@ -26,19 +26,49 @@ function t(value: string) {
   return value;
 }
 
-function formatBriefStatus(status: string) {
+function formatBriefStatus(status: string, hasVisibleQuickVersion = false) {
   switch (status) {
     case "completed":
       return t("\u901f\u89c8\u5df2\u751f\u6210");
     case "degraded":
       return t("\u901f\u89c8\u5df2\u751f\u6210\uff08\u964d\u7ea7\uff09");
     case "processing":
-      return t("\u6b63\u5728\u751f\u6210\u901f\u89c8");
+      return hasVisibleQuickVersion
+        ? t("\u5feb\u901f\u7248\u5df2\u51fa\uff0c\u5b8c\u6574\u7248\u751f\u6210\u4e2d")
+        : t("\u6b63\u5728\u751f\u6210\u901f\u89c8");
     case "failed":
-      return t("\u901f\u89c8\u751f\u6210\u5931\u8d25");
+      return hasVisibleQuickVersion
+        ? t("\u5feb\u901f\u7248\u5df2\u4fdd\u7559\uff0c\u5b8c\u6574\u7248\u5931\u8d25")
+        : t("\u901f\u89c8\u751f\u6210\u5931\u8d25");
     default:
       return t("\u5c1a\u672a\u751f\u6210\u901f\u89c8");
   }
+}
+
+function hasBriefContent(
+  brief:
+    | {
+        oneSentenceTakeaway: string | null;
+        summary: string | null;
+        researchProblem: string | null;
+        methodSummary: string | null;
+        coreInnovations: string[];
+        keyResults: string[];
+      }
+    | null
+) {
+  if (!brief) {
+    return false;
+  }
+
+  return Boolean(
+    brief.oneSentenceTakeaway ||
+      brief.summary ||
+      brief.researchProblem ||
+      brief.methodSummary ||
+      brief.coreInnovations.length > 0 ||
+      brief.keyResults.length > 0
+  );
 }
 
 function formatDegradedReason(reason: string | null) {
@@ -230,6 +260,14 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
   void recordPaperDetailViewSafe(anonToken, paperId);
   const paperExperience = await paperExperiencePromise;
   const latestBrief = paper.latestBrief;
+  const hasVisibleBrief = hasBriefContent(latestBrief);
+  const latestBriefStatus = latestBrief?.generationStatus ?? null;
+  const canShowBrief =
+    Boolean(latestBrief) &&
+    (latestBriefStatus === "completed" ||
+      latestBriefStatus === "degraded" ||
+      ((latestBriefStatus === "processing" || latestBriefStatus === "failed") &&
+        hasVisibleBrief));
   const degradedReason = latestBrief ? formatDegradedReason(latestBrief.whyDegraded) : null;
   const paperQuiz = buildPaperQuiz(paper);
   const directionTags = paper.directionTags ?? [];
@@ -346,6 +384,7 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
             <BriefGenerationControl
               paperId={paper.id}
               briefGenerationStatus={paper.briefGenerationStatus}
+              hasVisibleBrief={hasVisibleBrief}
             />
 
             {paper.pdfUrl ? (
@@ -404,7 +443,10 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
             <MetaItem label={t("\u53d1\u5e03\u65e5\u671f")} value={formatPublishedDate(paper.publishedAt)} />
             <MetaItem label={t("\u5206\u7c7b")} value={paper.primaryCategory ?? paper.source} />
             <MetaItem label={t("\u70ed\u5ea6\u5206")} value={paper.hotScore != null ? String(paper.hotScore) : "-"} />
-            <MetaItem label={t("\u901f\u89c8\u72b6\u6001")} value={formatBriefStatus(paper.briefGenerationStatus)} />
+            <MetaItem
+              label={t("\u901f\u89c8\u72b6\u6001")}
+              value={formatBriefStatus(paper.briefGenerationStatus, hasVisibleBrief)}
+            />
           </div>
         </Surface>
 
@@ -423,10 +465,26 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
         </Surface>
 
         <Surface title={t("\u7ed3\u6784\u5316\u901f\u89c8")}>
-          {latestBrief &&
-          (latestBrief.generationStatus === "completed" ||
-            latestBrief.generationStatus === "degraded") ? (
+          {latestBrief && canShowBrief ? (
             <div style={{ display: "grid", gap: 16 }}>
+              {latestBrief.generationStatus === "processing" ? (
+                <SecondaryBlock title={t("\u5feb\u901f\u7248\u901f\u89c8")}>
+                  <p style={{ margin: 0 }}>
+                    {t("\u5f53\u524d\u5148\u663e\u793a\u7684\u662f\u57fa\u4e8e\u6458\u8981\u751f\u6210\u7684\u5feb\u901f\u7248\uff0c\u540e\u53f0\u4ecd\u5728\u7ee7\u7eed\u751f\u6210\u5b8c\u6574\u7248\uff0c\u5b8c\u6210\u540e\u4f1a\u81ea\u52a8\u66ff\u6362\u5f53\u524d\u5185\u5bb9\u3002")}
+                  </p>
+                </SecondaryBlock>
+              ) : null}
+
+              {latestBrief.generationStatus === "failed" && hasVisibleBrief ? (
+                <SecondaryBlock title={t("\u5b8c\u6574\u7248\u672a\u5b8c\u6210")}>
+                  <p style={{ margin: 0 }}>
+                    {latestBrief.errorMessage
+                      ? `${t("\u5f53\u524d\u4fdd\u7559\u7684\u662f\u4e0a\u4e00\u7248\u5feb\u901f\u901f\u89c8\u3002\u5b8c\u6574\u7248\u751f\u6210\u65f6\u51fa\u73b0\u4e86\u95ee\u9898\uff1a")}${latestBrief.errorMessage}`
+                      : t("\u5f53\u524d\u4fdd\u7559\u7684\u662f\u5feb\u901f\u7248\u901f\u89c8\uff0c\u53ef\u4ee5\u518d\u8bd5\u4e00\u6b21\u751f\u6210\u5b8c\u6574\u7248\u3002")}
+                  </p>
+                </SecondaryBlock>
+              ) : null}
+
               <ArticleSection
                 title={t("\u4e00\u53e5\u8bdd\u603b\u7ed3")}
                 muted={!latestBrief.oneSentenceTakeaway && !latestBrief.summary}

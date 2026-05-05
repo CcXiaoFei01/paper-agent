@@ -1,52 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type BriefStatus = "pending" | "processing" | "completed" | "degraded" | "failed";
 
 type BriefGenerationControlProps = {
   paperId: string;
   briefGenerationStatus: BriefStatus;
+  hasVisibleBrief: boolean;
 };
 
-type PrepareResponse = {
-  ok: boolean;
+type GenerationResponse = {
+  ok?: boolean;
   status?: string;
-  prepStatus?: string;
-  briefStatus?: string;
   briefId?: string;
   reason?: string;
 };
 
-type GenerateResponse = {
-  ok?: boolean;
-  status?: string;
-  reason?: string;
-};
-
-function buildCleanUrl(pathname: string, searchParams: URLSearchParams) {
-  const nextParams = new URLSearchParams(searchParams);
-  nextParams.delete("autostart");
-  const query = nextParams.toString();
-  return query ? `${pathname}?${query}` : pathname;
-}
-
 export function BriefGenerationControl({
   paperId,
-  briefGenerationStatus
+  briefGenerationStatus,
+  hasVisibleBrief
 }: BriefGenerationControlProps) {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const startedRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  const cleanUrl = useMemo(
-    () => buildCleanUrl(pathname, new URLSearchParams(searchParams.toString())),
-    [pathname, searchParams]
-  );
 
   const canPoll = briefGenerationStatus === "pending" || briefGenerationStatus === "processing";
 
@@ -70,77 +49,67 @@ export function BriefGenerationControl({
     }
 
     setIsSubmitting(true);
-    setMessage("正在准备正文并生成速览，页面会自动刷新。");
+    setMessage("正在生成快速版速览。");
 
     try {
-      const prepareFormData = new FormData();
-      prepareFormData.set("redirectTo", pathname);
-      prepareFormData.set("forceRegenerate", briefGenerationStatus === "failed" ? "1" : "0");
-
-      const prepareResponse = await fetch(`/api/papers/${paperId}/prepare-and-generate?format=json`, {
+      const quickResponse = await fetch(`/api/papers/${paperId}/generate-quick-brief`, {
         method: "POST",
-        body: prepareFormData,
         cache: "no-store"
       });
 
-      const preparePayload = (await prepareResponse.json()) as PrepareResponse;
+      const quickPayload = (await quickResponse.json()) as GenerationResponse;
 
-      if (!prepareResponse.ok || preparePayload.status === "failed" || preparePayload.status === "not_found") {
-        throw new Error(preparePayload.reason || "准备速览输入失败");
+      if (!quickResponse.ok || quickPayload.status === "failed" || quickPayload.status === "not_found") {
+        throw new Error(quickPayload.reason || "快速版速览生成失败");
       }
 
-      setMessage("正文已准备，正在生成结构化速览。");
-
-      const generateFormData = new FormData();
-      generateFormData.set("redirectTo", pathname);
-      generateFormData.set("forceRegenerate", briefGenerationStatus === "failed" ? "1" : "0");
-
-      const generateResponse = await fetch(`/api/papers/${paperId}/generate-brief?format=json`, {
-        method: "POST",
-        body: generateFormData,
-        cache: "no-store"
-      });
-
-      const generatePayload = (await generateResponse.json()) as GenerateResponse;
-
-      if (
-        !generateResponse.ok ||
-        generatePayload.status === "failed" ||
-        generatePayload.status === "missing_config" ||
-        generatePayload.status === "not_found"
-      ) {
-        throw new Error(generatePayload.reason || "结构化速览生成失败");
-      }
-
-      setMessage("速览已生成完成，正在刷新页面。");
+      setMessage("快速版已生成，正在后台补全完整版。");
       router.refresh();
+
+      void fetch(`/api/papers/${paperId}/upgrade-brief`, {
+        method: "POST",
+        cache: "no-store"
+      })
+        .then(async (response) => {
+          const payload = (await response.json()) as GenerationResponse;
+
+          if (!response.ok || payload.status === "failed" || payload.status === "not_found") {
+            throw new Error(payload.reason || "完整版速览生成失败");
+          }
+        })
+        .catch((error) => {
+          setMessage(
+            error instanceof Error
+              ? `完整版补全中断：${error.message}`
+              : "完整版补全中断，请稍后重试。"
+          );
+        })
+        .finally(() => {
+          router.refresh();
+        });
     } catch (error) {
       setMessage(error instanceof Error ? `生成中断：${error.message}` : "生成中断，请稍后重试。");
       router.refresh();
     } finally {
       setIsSubmitting(false);
     }
-  }, [briefGenerationStatus, isSubmitting, paperId, pathname, router]);
-
-  useEffect(() => {
-    if (searchParams.get("autostart") !== "1" || startedRef.current) {
-      return;
-    }
-
-    startedRef.current = true;
-    router.replace(cleanUrl, { scroll: false });
-    void startGeneration();
-  }, [cleanUrl, router, searchParams, startGeneration]);
+  }, [isSubmitting, paperId, router]);
 
   const buttonText = isSubmitting
     ? "正在生成..."
     : briefGenerationStatus === "failed"
       ? "重新生成速览"
-      : "生成结构化速览";
+      : hasVisibleBrief
+        ? "重新生成完整版"
+        : "生成结构化速览";
 
   const infoMessage =
     message ??
-    (canPoll ? "速览仍在处理中，页面会自动刷新检查最新结果。" : null);
+    (canPoll
+      ? hasVisibleBrief
+        ? "当前显示的是快速版速览，完整版生成完成后会自动替换。"
+        : "速览仍在处理中，页面会自动刷新检查最新结果。"
+      : null);
 
   return (
     <div style={{ display: "grid", gap: 10 }}>

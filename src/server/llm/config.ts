@@ -2,9 +2,9 @@ const DEFAULT_LLM_PROVIDER = "zhipu";
 const DEFAULT_LLM_PROTOCOL = "openai-compatible";
 const DEFAULT_LLM_BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
 const DEFAULT_LLM_MODEL = "glm-4.7-flash";
-const DEFAULT_TIMEOUT_MS = 120000;
+const DEFAULT_TIMEOUT_MS = 60000;
 const DEFAULT_TEMPERATURE = 0.2;
-const DEFAULT_MAX_OUTPUT_TOKENS = 2400;
+const DEFAULT_MAX_OUTPUT_TOKENS = 1600;
 
 export type LlmProtocol = "openai-compatible";
 

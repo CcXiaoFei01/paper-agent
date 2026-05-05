@@ -864,6 +864,7 @@ export async function markBriefProcessing(briefId: string, paperId: string) {
     .set({
       generationStatus: "processing",
       startedAt: now,
+      completedAt: null,
       errorType: null,
       errorMessage: null,
       updatedAt: now

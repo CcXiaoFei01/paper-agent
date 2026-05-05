@@ -3,21 +3,24 @@ import { createJsonChatCompletion } from "@/server/llm/openai-compatible";
 
 import {
   BRIEF_PROMPT_VERSION,
+  degradedBriefSchema,
   modelGeneratedBriefSchema,
+  quickDegradedBriefSchema,
   type FullBriefDraft,
   type ModelGeneratedBrief,
+  type QuickDegradedBrief,
   type WorthReadingDecision,
   worthReadingDecisionSchema
 } from "./brief-schema";
 import { extractEvidenceCandidates, summarizeEvidenceCoverage } from "./evidence";
 import type { BriefGenerationJob } from "./types";
 
-const MAX_MAIN_PROMPT_CHARS = 28000;
+const MAX_MAIN_PROMPT_CHARS = 18000;
 const MIN_PDF_CONTEXT_CHARS = 2500;
-const MAX_PDF_CONTEXT_CHARS = 12000;
-const MAX_ABSTRACT_CONTEXT_CHARS = 3000;
-const MAX_EVIDENCE_QUOTE_CHARS = 220;
-const SECTION_WINDOW_CHARS = 3000;
+const MAX_PDF_CONTEXT_CHARS = 7000;
+const MAX_ABSTRACT_CONTEXT_CHARS = 2200;
+const MAX_EVIDENCE_QUOTE_CHARS = 160;
+const SECTION_WINDOW_CHARS = 1800;
 const SECTION_KEYWORDS = [
   "introduction",
   "method",
@@ -428,6 +431,92 @@ function buildWorthReadingSystemPrompt() {
   ].join("\n");
 }
 
+function buildQuickBriefSystemPrompt() {
+  return [
+    "You generate a fast, abstract-based paper brief for a research dashboard.",
+    "Return valid JSON only. Do not wrap the answer in markdown fences.",
+    "This is a quick first-look brief shown before the full PDF-based brief is ready.",
+    "Only use the provided abstract and metadata. Do not pretend to have read the full paper PDF.",
+    "Output degraded_brief and clearly state that this is a fast abstract-based preview."
+  ].join("\n");
+}
+
+function buildQuickBriefPrompt(job: BriefGenerationJob) {
+  const abstractSource = job.sources.find((source) => source.sourceType === "abstract");
+  const abstractText = truncateText(
+    job.paper.abstract ?? abstractSource?.normalizedContent ?? "",
+    MAX_ABSTRACT_CONTEXT_CHARS
+  );
+
+  return [
+    "Write the quick brief in Chinese and output JSON only.",
+    "This quick brief must stay compact and scannable.",
+    "Requirements:",
+    "- mode must be degraded_brief.",
+    "- title_zh: natural Chinese title.",
+    "- research_problem: 1 to 2 concise Chinese sentences.",
+    "- method_gap: 1 to 2 concise Chinese sentences.",
+    "- core_innovations: 1 to 3 short items.",
+    "- method_summary: 1 to 2 concise Chinese sentences.",
+    "- key_results: 1 to 2 short items. If the abstract does not give enough result detail, keep them conservative.",
+    "- limitations: 1 to 3 short items, explicitly mentioning that this version is abstract-based.",
+    "- one_sentence_takeaway: one short Chinese sentence for quick screening.",
+    "- summary: 2 to 3 Chinese sentences summarizing the paper for first-pass reading.",
+    "- why_degraded and user_message must clearly state that the full PDF-based brief is still being prepared.",
+    "- warning_flags should include abstract_only.",
+    "Schema:",
+    JSON.stringify(
+      {
+        mode: "degraded_brief",
+        language: "zh-CN",
+        paper_id: job.paper.id,
+        title: job.paper.title,
+        title_zh: "string",
+        research_problem: "string",
+        method_gap: "string",
+        core_innovations: ["string"],
+        method_summary: "string",
+        datasets_tasks: {
+          items: [],
+          status: "extraction_failed"
+        },
+        key_results: ["string"],
+        limitations: ["string"],
+        one_sentence_takeaway: "string",
+        summary: "string",
+        summary_source: "abstract_rewrite",
+        why_degraded: "string",
+        known_limits: ["string"],
+        missing_capabilities: ["pdf_evidence", "experiment_evidence", "full_reading_judgement"],
+        can_judge_worth_reading: false,
+        user_message: "string",
+        generation_notes: {
+          used_pdf_text: false,
+          used_abstract: true,
+          warning_flags: ["abstract_only"]
+        }
+      },
+      null,
+      2
+    ),
+    "Input package:",
+    JSON.stringify(
+      {
+        paper: {
+          paper_id: job.paper.id,
+          title: job.paper.title,
+          authors: job.paper.authors,
+          primary_category: job.paper.primaryCategory,
+          direction_tags: job.paper.directionTags
+        },
+        abstract_text: abstractText || null
+      },
+      null,
+      2
+    )
+  ].join("\n\n");
+}
+
 function buildWorthReadingPrompt(job: BriefGenerationJob, brief: FullBriefDraft) {
   const context = buildGenerationContext(job);
 
@@ -506,6 +595,32 @@ function parseWorthReadingDecision(rawContent: string): WorthReadingDecision {
   return worthReadingDecisionSchema.parse(parsed);
 }
 
+function parseQuickBrief(rawContent: string): QuickDegradedBrief {
+  const normalized = cleanModelJson(rawContent);
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(normalized) as unknown;
+  } catch {
+    throw new Error("LLM response is not valid JSON");
+  }
+
+  const normalizedOutput = normalizeModelOutput(parsed);
+  const degraded = degradedBriefSchema.parse(normalizedOutput);
+
+  return quickDegradedBriefSchema.parse({
+    ...degraded,
+    mode: "degraded_brief",
+    summary_source: "abstract_rewrite",
+    generation_notes: {
+      ...degraded.generation_notes,
+      used_pdf_text: false,
+      used_abstract: true,
+      warning_flags: Array.from(new Set(["abstract_only", ...degraded.generation_notes.warning_flags]))
+    }
+  });
+}
+
 export async function generateStructuredBrief(job: BriefGenerationJob) {
   const config = getLlmConfig();
 
@@ -534,6 +649,37 @@ export async function generateStructuredBrief(job: BriefGenerationJob) {
     provider: config.provider,
     model: config.model,
     promptVersion: BRIEF_PROMPT_VERSION
+  };
+}
+
+export async function generateQuickBrief(job: BriefGenerationJob) {
+  const config = getLlmConfig();
+
+  const completion = await createJsonChatCompletion({
+    config,
+    messages: [
+      {
+        role: "system",
+        content: buildQuickBriefSystemPrompt()
+      },
+      {
+        role: "user",
+        content: buildQuickBriefPrompt(job)
+      }
+    ]
+  });
+
+  const brief = parseQuickBrief(completion.content);
+
+  if (brief.paper_id !== job.paperId) {
+    throw new Error("Generated quick brief paper_id does not match requested paper");
+  }
+
+  return {
+    brief,
+    provider: config.provider,
+    model: config.model,
+    promptVersion: `${BRIEF_PROMPT_VERSION}-quick`
   };
 }
 
