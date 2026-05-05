@@ -10,8 +10,8 @@ import {
 import { formatPublishedDate } from "@/server/papers/presentation";
 import { getPaperDetailSafe } from "@/server/papers/query-service";
 import { buildPaperQuiz } from "@/server/papers/quiz";
-import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { BriefGenerationControl } from "./brief-generation-control";
+import { FavoriteToggleButton } from "./favorite-toggle-button";
 import { QuizPanel } from "./quiz-panel";
 
 export const dynamic = "force-dynamic";
@@ -409,28 +409,10 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
               </a>
             ) : null}
 
-            <form action={`/api/papers/${paper.id}/favorite`} method="post" style={{ margin: 0 }}>
-              <input type="hidden" name="redirectTo" value={`/papers/${paper.id}`} />
-              <PendingSubmitButton
-                type="submit"
-                pendingText={paperExperience.isFavorited ? t("\u6b63\u5728\u79fb\u51fa...") : t("\u6b63\u5728\u6536\u85cf...")}
-                style={{
-                  width: "100%",
-                  padding: "12px 14px",
-                  borderRadius: 16,
-                  border: "1px solid var(--border)",
-                  background: paperExperience.isFavorited ? "rgba(150, 86, 107, 0.08)" : "white",
-                  color: paperExperience.isFavorited ? "var(--favorite)" : "var(--accent)",
-                  fontSize: 14,
-                  cursor: "pointer"
-                }}
-                pendingStyle={{
-                  opacity: 0.78
-                }}
-              >
-                {paperExperience.isFavorited ? t("\u53d6\u6d88\u6536\u85cf") : t("\u6536\u85cf")}
-              </PendingSubmitButton>
-            </form>
+            <FavoriteToggleButton
+              paperId={paper.id}
+              isFavorited={paperExperience.isFavorited}
+            />
           </div>
 
           <div
